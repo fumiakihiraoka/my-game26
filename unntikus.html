@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>純喫茶・言の葉 Mobile</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sawarabi+Mincho&display=swap');
+        
+        :root {
+            --bg-color: #1a120b;
+            --text-color: #d5cea3;
+            --accent-color: #7c9070;
+            --bubble-bg: rgba(25, 18, 12, 0.98);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Sawarabi Mincho', serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 上部ステータス */
+        #header {
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: var(--accent-color);
+            background: rgba(0,0,0,0.3);
+        }
+
+        /* マスターエリア */
+        #master-area {
+            flex: 0 0 auto;
+            text-align: center;
+            padding: 10px 0;
+        }
+        #master-icon {
+            font-size: 60px;
+            margin-bottom: 5px;
+        }
+        #status {
+            font-size: 0.9rem;
+            height: 1.2rem;
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        /* 会話ウィンドウ */
+        #speech-bubble {
+            flex: 1 1 auto;
+            margin: 10px 15px;
+            padding: 20px;
+            background: var(--bubble-bg);
+            border: 1px solid var(--accent-color);
+            border-radius: 8px;
+            overflow-y: auto;
+            line-height: 2;
+            font-size: 1.05rem;
+            white-space: pre-wrap;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* 操作エリア（下部固定） */
+        #controls {
+            flex: 0 0 auto;
+            padding: 15px;
+            background: #2a1f14;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        #menu {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+        }
+
+        button {
+            background: #3c2a21;
+            color: var(--text-color);
+            border: 1px solid var(--accent-color);
+            padding: 12px 5px;
+            font-size: 0.85rem;
+            font-family: inherit;
+            border-radius: 4px;
+            transition: 0.2s;
+        }
+
+        button:active {
+            background: var(--accent-color);
+            color: var(--bg-color);
+        }
+
+        button:disabled {
+            opacity: 0.2;
+        }
+
+        #finish-btn {
+            background: #5c3d2e;
+            color: #ffab91;
+            display: none;
+            width: 100%;
+        }
+
+        /* 文字カウント用 */
+        #char-info { font-weight: bold; color: var(--text-color); }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <div>ランク: <span id="rank-name">一見さん</span></div>
+    <div>文字数: <span id="char-info">0</span> / 1000</div>
+</div>
+
+<div id="master-area">
+    <div id="master-icon">☕️👴</div>
+    <div id="status">「……雨の匂いがしますね」</div>
+</div>
+
+<div id="speech-bubble"></div>
+
+<div id="controls">
+    <div id="menu">
+        <button id="btn-bm" onclick="order('ブルーマウンテン')">ブルマン</button>
+        <button id="btn-bz" onclick="order('ブラジル')">ブラジル</button>
+        <button id="btn-hk" onclick="order('コナ')">コナ</button>
+    </div>
+    <button id="finish-btn" onclick="finishCoffee()">【飲み干して帰る】</button>
+</div>
+
+<script>
+    let playerLevel = 1;
+    let visitCount = 0;
+
+    const DATA = {
+        meta: {
+            1: { intro: "……いらっしゃいませ。ご注文のコーヒーです。この香りが落ち着くまで、少しだけ歴史の片隅を覗いてみませんか？", outro: "\n\n……おっと、これ以上は野暮ですね。どうぞ、あなたの舌でその続きを確かめてください。", rank: "一見さん" },
+            2: { intro: "……おや、また会えましたね。嬉しいですよ。今日は特別に、豆の呼吸がよく聞こえるんです。ゆっくりしていってください。", outro: "\n\n……ふふ、つい話し込んでしまいました。あなたの前だと、どうも言葉が滑らかになる。冷めないうちにどうぞ。", rank: "馴染み客" },
+            3: { intro: "……待ってたよ。あんたの席はいつだってここさ。最高のやつを淹れたからね。さあ、私のとっておきの話、聞きなよ。", outro: "\n\n……あぁ、もうこんな時間か。あんたと話してると、時計の針がゆっくり回る気がするよ。気をつけて帰りな。", rank: "お得意様" }
+        },
+        episodes: [
+            "17世紀、プロイセンのフリードリヒ大王は、自国民がコーヒーに給料を費やすのを阻止しようと『コーヒー嗅ぎ（Coffee Sniffers）』という官職を作りました。これは退職した軍人を雇い、街中にコーヒーの焙煎臭が漂っていないか嗅ぎ回らせるという、今では考えられないような職業です。しかし大王自身もその魅力には勝てず、結局は自分もコーヒーを愛飲し、軍隊の覚醒剤として活用する道を選びました。権力さえも屈服させる。この黒い液体の魔力は、いつの時代も歴史を裏で操ってきたのです。",
+            "18世紀のフランス。偉大なる思想家ヴォルテールは、1日に40杯から50杯ものコーヒーを飲みながら、近代民主主義の基礎となる著作を書き上げました。主治医が『それは遅効性の毒ですよ』と警告するたびに、彼はこう返したと言います。『確かに。じわじわと効く毒のようですね。もう80年も飲んでいるのに、まだ私は死ぬ気配がないんですから』。彼の明晰な頭脳と驚異的な長寿を支えたのは、間違いなくこの『毒』だったのでしょう。",
+            "コーヒーの起源とされるエチオピアの羊飼い、カルディの伝説。ヤギが赤い実を食べて月夜に踊り出すのを見た彼が、自らもその実を口にし、全身が震えるような活力を得たあの瞬間。それが人類とコーヒーの出会いでした。元々は『食べ物』や『薬』として扱われていた豆が、やがて液体となり、国境を超え、今こうしてあなたの目の前にある。千年以上の時間を旅してきたこの液体は、いわば時空を超えた手紙。そう思うと、一口の重みが変わってくるでしょう？",
+            "抽出の際の『メイラード反応』。糖とアミノ酸が熱によって結合し、数百種類もの芳香成分を生み出す化学の奇跡です。この一瞬の反応を見極めるために、私は毎日、豆の心音を聞くように焙煎機と向き合っています。一秒早いだけで酸味が尖り、一秒遅いだけで苦味が濁る。このカップの中には、完璧にコントロールされた物理法則と、私の執念が支配しているのです。科学と芸術が交差する、その一点がこの琥珀色の液体の中に凝縮されています。",
+            "最新の脳科学では、コーヒーの香りを嗅ぐだけで、脳内の特定タンパク質が活性化し、ストレス耐性が高まることが証明されています。つまり、私がここで豆を挽き始めたその瞬間に、あなたの脳のセラピーはすでに完了しているのです。理屈ではありません、これは生物学的な救済なのですよ。私がこうして長々と語りかけるのも、あなたの脳をより深くリラックスさせるための『聴くアロマ』の一部なのです。ふふ、確信犯でしょう？"
+        ],
+        beans: {
+            'ブルーマウンテン': "ブルーマウンテンが『王様』と呼ばれる理由。それはジャマイカ政府が厳密に指定した、ごくわずかな高地エリアでしか栽培されない希少性にあります。険しい斜面、激しい寒暖差、そして山を覆う深い霧。この過酷な環境が豆をゆっくりと熟成させ、他にはない『黄金のバランス』を育むのです。逆境こそが気品を生む。この一杯は、まさにジャマイカの自然が描き出した最高傑作と言えるでしょう。",
+            'ブラジル': "ブラジルコーヒーの歴史は、実は一輪の花束から始まりました。1727年、ブラジル将校がスリナム総督夫人から贈られた花束の中に、密かに苗木が隠されていたのです。もしその時、彼らの間に淡い恋心がなければ、今のブラジル巨大産業は存在しなかった。情熱と少しの不埒さが歴史を動かす。この力強い大地の味の中には、そんなドラマチックな始まりの記憶が今も息づいています。",
+            'ハワイコナ': "ハワイ島の『コナ・ベルト』。そこには午後になると必ず現れる『コナ・シャワー』という恵みの雨と、強い日差しを遮る霧があります。この自然のカーテンが、豆に鮮やかな酸味を刻み込むのです。かつて明治の日系移民たちが、溶岩だらけの荒れ地を開墾し、一粒一粒手摘みで豆を育てたその勤勉さが、この一杯の風味を完成させました。彼らの見た希望が、この酸味の中に溶けているのです。"
+        },
+        secret: [
+            "……あんたにだけ教えるけどさ、実はこの店の時計、わざと5分遅らせてあるんだ。ここに来る人には、外の世界の喧騒を忘れてほしいからね。気づいたのはあんたが初めてかもしれないな。ふふ、お互い粋な時間を過ごそうじゃないか。",
+            "昔、一度だけ店を閉めようと思ったことがあってね。自分の味に自信が持てなくなって。でもその時、ある客が『あんたのコーヒーは俺の止まり木だ』と言ってくれた。その一言で私は救われたんだ。あんたがここに来てくれることも、今の私にとっては同じくらい大切なことなんだよ。"
+        ]
+    };
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playBeep(char) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        let freq = (playerLevel === 3) ? 120 + (char.charCodeAt(0) % 60) : 140 + (char.charCodeAt(0) % 80);
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.1);
+
+        // スマホ用バイブレーション (1文字ごとに極短く)
+        if ("vibrate" in navigator) navigator.vibrate(5);
+    }
+
+    function customizeTone(text) {
+        if (playerLevel < 3) return text;
+        return text
+            .replace(/です。/g, "だよ。").replace(/ます。/g, "るよ。")
+            .replace(/ました。/g, "たんだ。").replace(/ですね。/g, "だね。")
+            .replace(/ですか？/g, "かい？").replace(/ですよ。/g, "さ。")
+            .replace(/ください。/g, "なよ。");
+    }
+
+    function generateUnchiku(type) {
+        const meta = DATA.meta[playerLevel];
+        let parts = [meta.intro, customizeTone(DATA.beans[type])];
+        let eps = [...DATA.episodes].sort(() => Math.random() - 0.5);
+        parts.push(customizeTone(eps[0]), customizeTone(eps[1]));
+        if (playerLevel === 3) {
+            let secrets = [...DATA.secret].sort(() => Math.random() - 0.5);
+            parts.push(secrets[0]);
+        }
+        let full = parts.join("\n\n");
+        return full.length > 1050 ? full.substring(0, 1000) + "……" + meta.outro : full + meta.outro;
+    }
+
+    let isSpeaking = false;
+    let stopRequested = false;
+
+    async function order(type) {
+        if (isSpeaking) return;
+        isSpeaking = true;
+        stopRequested = false;
+        
+        document.querySelectorAll('#menu button').forEach(b => b.disabled = true);
+        document.getElementById('finish-btn').style.display = 'block';
+        const display = document.getElementById('speech-bubble');
+        const countDisp = document.getElementById('char-info');
+        const status = document.getElementById('status');
+        
+        display.innerText = "";
+        status.innerText = `「……${type}ですね」`;
+        
+        const fullText = generateUnchiku(type);
+        
+        for (let i = 0; i < fullText.length; i++) {
+            if (stopRequested) break;
+            const char = fullText[i];
+            display.innerText += char;
+            countDisp.innerText = display.innerText.length;
+            
+            if (char.trim() !== "") playBeep(char);
+            
+            if (i % 200 === 0) document.getElementById('master-icon').innerText = (playerLevel === 3) ? "👴💖" : "👴💬";
+            
+            display.scrollTop = display.scrollHeight;
+            await new Promise(r => setTimeout(r, 55)); // スマホ用に少しゆっくり
+        }
+        
+        if (!stopRequested) {
+            visitCount++;
+            if (playerLevel < 3) {
+                playerLevel++;
+                document.getElementById('level-val')?.innerText || (document.getElementById('rank-name').innerText = DATA.meta[playerLevel].rank);
+            }
+        }
+        isSpeaking = false;
+        document.getElementById('finish-btn').style.display = 'none';
+        document.querySelectorAll('#menu button').forEach(b => b.disabled = false);
+    }
+
+    function finishCoffee() {
+        stopRequested = true;
+        document.getElementById('status').innerText = "「おや。……お気をつけて」";
+        setTimeout(() => { location.reload(); }, 800);
+    }
+</script>
+
+</body>
+</html>
